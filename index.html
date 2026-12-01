@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f9">
+  <meta name="description" content="Личный почасовой трекер, чтобы постепенно отказаться от вейпа.">
+  <title>Выдох — трекер отказа от вейпа</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f6f5f9;
+      --white: #fff;
+      --ink: #1c1830;
+      --muted: #625e73;
+      --line: #e8e4ef;
+      --purple: #5843c8;
+      --purple-light: #eeebfc;
+      --green: #216550;
+      --green-light: #e6f4ee;
+      --red: #9c3d4c;
+      --red-light: #f9eaee;
+      font-family: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+      font-synthesis: none;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.5; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { cursor: default; }
+    button:focus-visible { outline: 3px solid #876cf3; outline-offset: 3px; }
+    h1, h2, p { margin: 0; }
+    .wrap { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
+    .top { border-bottom: 1px solid var(--line); background: #fbfaff; }
+    .top .wrap { height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 1.27rem; font-weight: 780; letter-spacing: -.055em; }
+    .brand-icon { width: 35px; height: 35px; display: grid; place-content: center; gap: 2px; border-radius: 12px; background: var(--purple); }
+    .brand-icon i { display: block; width: 17px; height: 3px; border-radius: 4px; background: #fff; transform: rotate(-17deg); }
+    .brand-icon i:last-child { width: 11px; margin-left: 6px; opacity: .7; }
+    .local { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .875rem; }
+    .local::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #549a83; }
+    main { padding-block: 35px 48px; }
+    .hero {
+      display: grid; grid-template-columns: minmax(0, 1fr) 230px; align-items: center; gap: 20px;
+      min-height: 278px; padding: 38px 55px 39px 44px; border-radius: 26px; overflow: hidden;
+      background: radial-gradient(ellipse at 92% 9%, #413174 0, transparent 56%), linear-gradient(115deg, #211936, #2d2149);
+      color: #fff;
+    }
+    .eyebrow { color: #d3c7f7; font-size: .875rem; font-weight: 650; letter-spacing: .095em; text-transform: uppercase; }
+    h1 { margin-top: 5px; font-size: clamp(2.4rem, 5.2vw, 4.1rem); line-height: 1.08; letter-spacing: -.065em; }
+    .hero-note { margin-top: 13px; max-width: 470px; color: #e4dcf0; }
+    .hero-stats { display: flex; gap: 35px; margin-top: 26px; }
+    .hero-stats div { display: grid; gap: 1px; }
+    .hero-stats span { color: #d6c9eb; font-size: .875rem; }
+    .hero-stats strong { font-size: 1.12rem; font-weight: 730; font-variant-numeric: tabular-nums; }
+    .dial-area { position: relative; display: grid; place-items: center; isolation: isolate; }
+    .dial-area::before, .dial-area::after { position: absolute; content: ""; width: 220px; aspect-ratio: 1; border: 1px solid #cabcff23; border-radius: 50%; z-index: -1; }
+    .dial-area::after { width: 256px; border-color: #cabcff15; }
+    .dial { --angle: 0deg; position: relative; width: 180px; aspect-ratio: 1; display: grid; place-items: center; }
+    .dial::before {
+      position: absolute; inset: 0; content: ""; border-radius: 50%;
+      background: conic-gradient(#c0adff var(--angle), #ffffff24 0);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
+      mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px));
+    }
+    .dial-copy { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .dial-copy strong { font-size: 2.45rem; line-height: 1; letter-spacing: -.065em; font-variant-numeric: tabular-nums; }
+    .dial-copy strong span { color: #d6c9eb; font-size: 1.45rem; font-weight: 550; }
+    .dial-copy > span { color: #e4dcf0; font-size: .875rem; }
+    .dashboard { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); gap: 22px; align-items: start; margin-top: 24px; }
+    .card { min-width: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--white); }
+    .schedule { padding: 25px; }
+    .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 15px; }
+    h2 { font-size: 1.32rem; line-height: 1.2; letter-spacing: -.035em; }
+    .subtitle { display: block; margin-top: 6px; color: var(--muted); font-size: .875rem; }
+    .date-nav { display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; }
+    .date-button { height: 36px; border: 0; background: transparent; border-radius: 8px; }
+    .date-button.side { display: grid; place-items: center; width: 36px; }
+    .date-button.center { min-width: 74px; padding: 0 7px; font-size: .875rem; font-weight: 650; }
+    .date-button:not(:disabled):hover { background: var(--purple-light); color: var(--purple); }
+    .date-button.side:disabled { opacity: .32; }
+    .chevron { display: block; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+    .previous .chevron { transform: rotate(135deg); }
+    .schedule-labels { display: grid; grid-template-columns: 1fr .8fr 1.17fr; gap: 8px; margin: 24px 12px 8px; color: var(--muted); font-size: .875rem; }
+    .schedule-labels span:last-child { text-align: right; }
+    .hours { display: grid; gap: 4px; }
+    .hour { display: grid; grid-template-columns: 1fr .8fr 1.17fr; gap: 8px; align-items: center; width: 100%; min-height: 47px; padding: 5px 11px; border: 1px solid transparent; border-radius: 10px; text-align: left; background: #f9f8fb; }
+    .hour:hover { background: #f2effa; }
+    .hour[aria-pressed="true"] { background: #f0ecfc; border-color: #cabbf6; }
+    .hour-time { font-size: .94rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .hour-limit { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+    .dots { display: flex; gap: 4px; }
+    .dots i { width: 6px; height: 6px; border-radius: 50%; background: #ddd6ed; }
+    .dots i.on { background: #8d78d9; }
+    .tag { justify-self: end; padding: 3px 8px; border-radius: 999px; background: #eeecf2; color: #5f5a6c; font-size: .875rem; font-weight: 600; white-space: nowrap; }
+    .tag.ok { background: var(--green-light); color: var(--green); }
+    .tag.over { background: var(--red-light); color: var(--red); }
+    .tag.now { background: #e8e0fd; color: #5437aa; }
+    .tag.later { background: transparent; }
+    aside { display: grid; gap: 16px; }
+    .detail, .tomorrow { padding: 24px; }
+    .detail { scroll-margin-block: 16px; }
+    .detail-kicker { color: var(--purple); font-size: .875rem; font-weight: 700; margin-bottom: 7px; }
+    .detail-status { margin-top: 7px; min-height: 1.35em; }
+    .counter { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 8px; min-height: 102px; margin-top: 18px; padding: 10px 12px; border-radius: 14px; background: #f5f2fb; text-align: center; }
+    .counter strong { display: block; line-height: 1.13; font-size: 1.95rem; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+    .counter strong.over { color: var(--red); }
+    .counter small { display: block; margin-top: 5px; color: var(--muted); font-size: .875rem; }
+    .step-button { width: 46px; height: 46px; border: 1px solid #ded5f7; border-radius: 11px; background: var(--white); color: var(--purple); font-size: 1.35rem; line-height: 1; }
+    .step-button:not(:disabled):hover { border-color: var(--purple); background: var(--purple-light); }
+    .step-button:disabled { opacity: .42; }
+    .results { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 13px; }
+    .result { min-height: 44px; padding: 5px 7px; border: 1px solid transparent; border-radius: 11px; font-size: .93rem; font-weight: 680; }
+    .result.ok { background: var(--purple); color: var(--white); }
+    .result.ok:hover { background: #4936ac; }
+    .result.over { border-color: #e7deeb; background: var(--white); color: var(--red); }
+    .result.over:hover { background: var(--red-light); }
+    .result[aria-pressed="true"].ok { background: var(--green-light); color: var(--green); }
+    .result[aria-pressed="true"].over { background: var(--red-light); border-color: #f0ced5; }
+    .result:disabled { opacity: .52; }
+    .detail-foot { min-height: 23px; margin-top: 9px; display: flex; align-items: center; }
+    .clear { padding: 4px 0; border: 0; background: transparent; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: .875rem; }
+    .clear:hover { color: var(--purple); }
+    .tomorrow { background: #eeebfa; border-color: #e5def6; }
+    .tomorrow p { margin-top: 9px; color: #555068; font-size: .925rem; }
+    .next-pair { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 13px 0 0; padding: 0; }
+    .next-pair li { display: flex; align-items: center; gap: 7px; border-radius: 9px; padding: 5px 8px; color: #463697; background: #fbfaff; font-size: .875rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .next-pair li span { color: #5d556e; font-weight: 500; }
+    .message { margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: var(--red-light); color: var(--red); }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    @media (max-width: 790px) {
+      .wrap { width: min(650px, calc(100% - 32px)); }
+      .dashboard { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+      aside { grid-row: 1; }
+      .hero { grid-template-columns: minmax(0, 1fr) 145px; padding: 30px 28px; min-height: 240px; }
+      .dial { width: 130px; }
+      .dial-area::before { width: 155px; }
+      .dial-area::after { width: 180px; }
+      .dial-copy strong { font-size: 2rem; }
+      .dial-copy strong span { font-size: 1.25rem; }
+    }
+    @media (max-width: 480px) {
+      .top .wrap { height: 58px; }
+      main { padding-top: 18px; }
+      .hero { grid-template-columns: minmax(0, 1fr) 93px; gap: 4px; min-height: 203px; padding: 21px 17px; border-radius: 19px; }
+      h1 { font-size: clamp(1.7rem, 7.3vw, 2.4rem); }
+      .eyebrow { font-size: .75rem; letter-spacing: .06em; }
+      .hero-note { font-size: .9rem; margin-top: 8px; }
+      .hero-stats { gap: 16px; margin-top: 16px; }
+      .hero-stats span, .dial-copy > span { font-size: .77rem; }
+      .hero-stats strong { font-size: .96rem; }
+      .dial { width: 92px; }
+      .dial::before { -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+      .dial-area::before { width: 108px; }
+      .dial-area::after { display: none; }
+      .dial-copy { gap: 2px; }
+      .dial-copy strong { font-size: 1.6rem; }
+      .dial-copy strong span { font-size: 1rem; }
+      .dashboard { margin-top: 16px; }
+      .detail, .tomorrow, .schedule { padding: 17px; border-radius: 17px; }
+      .schedule-labels { margin-top: 16px; }
+      .schedule-labels, .hour { grid-template-columns: 1fr .52fr .95fr; }
+      .dots { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i></span>Выдох</div>
+      <span class="local">Данные в этом браузере</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <p class="message" id="storage-message" role="alert" hidden>Браузер заблокировал сохранение. Отметки могут пропасть после закрытия страницы.</p>
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow" id="day-title"></p>
+        <h1 id="page-title">Меньше затяжек</h1>
+        <p class="hero-note" id="hero-note">Отмечай каждый час, когда удалось уложиться в лимит.</p>
+        <div class="hero-stats">
+          <div><span>Лимит на день</span><strong id="daily-limit">64 затяжки</strong></div>
+          <div><span>Снижений</span><strong id="stage">0 из 32</strong></div>
+        </div>
+      </div>
+      <div class="dial-area">
+        <div class="dial" id="dial" role="img" aria-label="0 из 16 часов в пределах лимита">
+          <div class="dial-copy" aria-hidden="true"><strong id="dial-value">0<span>/16</span></strong><span>в лимите</span></div>
+        </div>
+      </div>
+    </section>
+    <div class="dashboard">
+      <section class="card schedule" aria-labelledby="schedule-title">
+        <header class="card-head">
+          <div><h2 id="schedule-title">Почасовой план</h2><p class="subtitle">08:00–00:00 · 16 интервалов</p></div>
+          <nav class="date-nav" aria-label="Дни трекера">
+            <button type="button" class="date-button side previous" id="prev-day" aria-label="Предыдущий день"><span class="chevron" aria-hidden="true"></span></button>
+            <button type="button" class="date-button center" id="today" aria-label="Вернуться к сегодняшнему дню">Сегодня</button>
+            <button type="button" class="date-button side" id="next-day" aria-label="Следующий день"><span class="chevron" aria-hidden="true"></span></button>
+          </nav>
+        </header>
+        <div class="schedule-labels" aria-hidden="true"><span>Интервал</span><span>Лимит</span><span>Статус</span></div>
+        <div class="hours" id="hours" role="group" aria-label="Выбор часового интервала"></div>
+      </section>
+      <aside>
+        <section class="card detail" id="detail" aria-labelledby="detail-title">
+          <p class="detail-kicker" id="detail-kicker">Выбранный час</p>
+          <h2 id="detail-title">08:00–09:00</h2>
+          <p class="subtitle detail-status" id="detail-status"></p>
+          <div class="counter">
+            <button type="button" class="step-button" id="minus" aria-label="Убрать одну записанную затяжку">−</button>
+            <div><strong id="puffs" aria-live="polite">0 / 4</strong><small>затяжек / лимит</small></div>
+            <button type="button" class="step-button" id="plus" aria-label="Записать одну затяжку">+</button>
+          </div>
+          <div class="results" role="group" aria-label="Итог часа">
+            <button type="button" class="result ok" id="mark-ok" aria-pressed="false">Уложился</button>
+            <button type="button" class="result over" id="mark-over" aria-pressed="false">Превысил</button>
+          </div>
+          <div class="detail-foot"><button type="button" class="clear" id="clear" hidden>Снять отметку</button></div>
+        </section>
+        <section class="card tomorrow" aria-labelledby="plan-title">
+          <h2 id="plan-title">Следующее снижение</h2>
+          <p id="plan-note"></p>
+          <ul class="next-pair" id="next-pair" aria-label="Интервалы, где изменится лимит"></ul>
+        </section>
+      </aside>
+    </div>
+    <p class="sr-only" id="announcement" role="status"></p>
+  </main>
+  <script>
+    const START_HOUR = 8;
+    const HOUR_COUNT = 16;
+    const INITIAL_LIMIT = 4;
+    const PAIR_SIZE = 2;
+    const PAIRS_PER_ROUND = HOUR_COUNT / PAIR_SIZE;
+    const MAX_STAGE = INITIAL_LIMIT * PAIRS_PER_ROUND;
+    const STORAGE_KEY = 'vydoh-tracker-v1';
+    const niceDate = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', month: 'long', day: 'numeric' });
+    const shortDate = new Intl.DateTimeFormat('ru-RU', { month: 'short', day: 'numeric' });
+    const statusNames = { ok: 'В лимите', over: 'Превышен' };
+    const $ = id => document.getElementById(id);
+
+    function dateKey(date) {
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${date.getFullYear()}-${month}-${day}`;
+    }
+
+    function parseDate(key) {
+      const [year, month, day] = key.split('-').map(Number);
+      return new Date(year, month - 1, day, 12);
+    }
+
+    function moveDay(key, offset) {
+      const date = parseDate(key);
+      date.setDate(date.getDate() + offset);
+      return dateKey(date);
+    }
+
+    function hourLabel(index) {
+      const start = START_HOUR + index;
+      const end = (start + 1) % 24;
+      return `${String(start).padStart(2, '0')}:00–${String(end).padStart(2, '0')}:00`;
+    }
+
+    function isSuccessful(entries) {
+      return Array.isArray(entries) && Array.from({ length: HOUR_COUNT }, (_, index) => entries[index]?.result)
+        .every(result => result === 'ok');
+    }
+
+    function stageFor(days, date) {
+      const completed = Object.entries(days).filter(([day, entries]) => day < date && isSuccessful(entries)).length;
+      return Math.min(completed, MAX_STAGE);
+    }
+
+    function limitFor(stage, index) {
+      const completedRounds = Math.floor(stage / PAIRS_PER_ROUND);
+      const coveredThisRound = (stage % PAIRS_PER_ROUND) * PAIR_SIZE;
+      return INITIAL_LIMIT - completedRounds - Number(index < coveredThisRound);
+    }
+
+    function puffWord(value) {
+      if (value % 100 >= 11 && value % 100 <= 14) return 'затяжек';
+      if (value % 10 === 1) return 'затяжка';
+      if (value % 10 >= 2 && value % 10 <= 4) return 'затяжки';
+      return 'затяжек';
+    }
+
+    function readState(today) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved.start) && saved.days && typeof saved.days === 'object') return saved;
+      } catch {
+        $('storage-message').hidden = false;
+      }
+      return { start: today, days: {} };
+    }
+
+    function writeState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        $('storage-message').hidden = true;
+      } catch {
+        $('storage-message').hidden = false;
+      }
+    }
+
+    function currentSlot(now) {
+      return Math.max(0, Math.min(HOUR_COUNT - 1, now.getHours() - START_HOUR));
+    }
+
+    let now = new Date();
+    let today = dateKey(now);
+    let state = readState(today);
+    let viewedDay = today;
+    let selected = currentSlot(now);
+    writeState();
+
+    function getEntry(index) {
+      return state.days[viewedDay]?.[index];
+    }
+
+    function canEdit(index) {
+      return viewedDay === today && now.getHours() >= START_HOUR + index;
+    }
+
+    function isCurrent(index) {
+      return viewedDay === today && now.getHours() === START_HOUR + index;
+    }
+
+    function render() {
+      const focusedHour = document.activeElement?.dataset.hour;
+      const stage = stageFor(state.days, viewedDay);
+      const entries = Array.from({ length: HOUR_COUNT }, (_, index) => getEntry(index));
+      const successful = entries.filter(entry => entry?.result === 'ok').length;
+      const total = HOUR_COUNT * INITIAL_LIMIT - stage * PAIR_SIZE;
+      const historical = viewedDay < today;
+      const upcoming = viewedDay > today;
+
+      $('day-title').textContent = niceDate.format(parseDate(viewedDay));
+      $('daily-limit').textContent = `${total} ${puffWord(total)}`;
+      $('stage').textContent = `${stage} из ${MAX_STAGE}`;
+      $('dial').style.setProperty('--angle', `${successful / HOUR_COUNT * 360}deg`);
+      $('dial').setAttribute('aria-label', `${successful} из ${HOUR_COUNT} часов в пределах лимита`);
+      $('dial-value').firstChild.textContent = successful;
+      $('hero-note').textContent = stage === MAX_STAGE
+        ? 'Лимит дошёл до нуля. Продолжай отмечать часы.'
+        : 'Отмечай каждый час, когда удалось уложиться в лимит.';
+      $('prev-day').disabled = viewedDay <= state.start;
+      $('next-day').disabled = viewedDay >= moveDay(today, 1);
+      $('today').textContent = viewedDay === today ? 'Сегодня' : shortDate.format(parseDate(viewedDay));
+      $('today').setAttribute('aria-current', viewedDay === today ? 'date' : 'false');
+
+      $('hours').innerHTML = entries.map((entry, index) => {
+        const limit = limitFor(stage, index);
+        let tone = entry?.result === 'ok' || entry?.result === 'over' ? entry.result : '';
+        let status = statusNames[tone] ?? 'Без отметки';
+        if (!tone && isCurrent(index)) { tone = 'now'; status = 'Сейчас'; }
+        if (!tone && (upcoming || (!historical && !canEdit(index)))) { tone = 'later'; status = 'Позже'; }
+        const dots = Array.from({ length: INITIAL_LIMIT }, (_, dot) => `<i class="${dot < limit ? 'on' : ''}"></i>`).join('');
+        return `<button type="button" class="hour" data-hour="${index}" aria-pressed="${selected === index}" aria-label="${hourLabel(index)}, лимит ${limit}, ${status}">
+          <span class="hour-time">${hourLabel(index)}</span><span class="hour-limit"><span class="dots" aria-hidden="true">${dots}</span>${limit}</span><span class="tag ${tone}">${status}</span>
+        </button>`;
+      }).join('');
+      if (focusedHour !== undefined) $('hours').querySelector(`[data-hour="${focusedHour}"]`)?.focus({ preventScroll: true });
+
+      const chosen = entries[selected];
+      const limit = limitFor(stage, selected);
+      const editable = canEdit(selected);
+      const count = chosen?.puffs ?? 0;
+      $('detail-kicker').textContent = isCurrent(selected) ? 'Текущий час' : 'Выбранный час';
+      $('detail-title').textContent = hourLabel(selected);
+      if (chosen?.result === 'ok') $('detail-status').textContent = 'Отмечен как успешный.';
+      else if (chosen?.result === 'over') $('detail-status').textContent = 'Отмечено превышение лимита.';
+      else if (historical) $('detail-status').textContent = 'Час остался без отметки.';
+      else if (!editable) $('detail-status').textContent = 'Отметка доступна с начала интервала.';
+      else $('detail-status').textContent = 'Можно записать затяжки или сразу отметить итог.';
+      $('puffs').textContent = `${chosen?.result === 'over' && chosen.puffs === null ? '—' : count} / ${limit}`;
+      $('puffs').classList.toggle('over', count > limit);
+      $('minus').disabled = !editable || count === 0;
+      $('plus').disabled = !editable || count >= 999;
+      $('mark-ok').disabled = !editable || count > limit;
+      $('mark-over').disabled = !editable;
+      $('mark-ok').setAttribute('aria-pressed', chosen?.result === 'ok');
+      $('mark-over').setAttribute('aria-pressed', chosen?.result === 'over');
+      $('clear').hidden = !editable || !chosen?.result;
+
+      if (stage === MAX_STAGE) {
+        $('plan-title').textContent = 'Лимит уже нулевой';
+        $('plan-note').textContent = 'Во всех 16 интервалах осталось 0 затяжек.';
+        $('next-pair').innerHTML = '';
+      } else {
+        $('plan-title').textContent = 'Следующее снижение';
+        if (successful === HOUR_COUNT) $('plan-note').textContent = 'Все 16 часов в лимите. На следующий день лимит в этих интервалах снизится на одну затяжку.';
+        else if (historical) $('plan-note').textContent = 'День закрыт. Эта пара осталась на следующую попытку.';
+        else if (entries.some(entry => entry?.result === 'over')) $('plan-note').textContent = 'Есть превышение. Если отметки верны, завтра лимиты останутся такими же.';
+        else $('plan-note').textContent = 'Если все 16 часов пройдут успешно, на следующий день здесь будет на одну затяжку меньше.';
+        const first = (stage % PAIRS_PER_ROUND) * PAIR_SIZE;
+        $('next-pair').innerHTML = [first, first + 1].map(index => `<li>${hourLabel(index)} <span>${limitFor(stage, index)} → ${limitFor(stage + 1, index)}</span></li>`).join('');
+      }
+    }
+
+    function refreshClock() {
+      const previousHour = now.getHours();
+      now = new Date();
+      const currentDay = dateKey(now);
+      if (currentDay !== today) {
+        if (viewedDay >= today) {
+          viewedDay = currentDay;
+          selected = currentSlot(now);
+        }
+        today = currentDay;
+        if (state.start > today) {
+          state.start = today;
+          writeState();
+        }
+        render();
+      } else if (previousHour !== now.getHours()) {
+        if (viewedDay === today && selected === Math.max(0, previousHour - START_HOUR)) selected = currentSlot(now);
+        render();
+      }
+    }
+
+    function updateEntry(change, message) {
+      const actionDay = viewedDay;
+      const index = selected;
+      refreshClock();
+      if (actionDay !== viewedDay || !canEdit(index)) return;
+      const limit = limitFor(stageFor(state.days, viewedDay), index);
+      const previous = getEntry(index) ?? { puffs: null, result: null };
+      const entries = state.days[viewedDay] ?? [];
+      entries[index] = change(previous, limit);
+      state.days[viewedDay] = entries;
+      writeState();
+      render();
+      if (message) $('announcement').textContent = message;
+    }
+
+    function goTo(day) {
+      refreshClock();
+      if (day < state.start || day > moveDay(today, 1)) return;
+      viewedDay = day;
+      selected = day === today ? currentSlot(now) : 0;
+      render();
+    }
+
+    $('prev-day').addEventListener('click', () => goTo(moveDay(viewedDay, -1)));
+    $('next-day').addEventListener('click', () => goTo(moveDay(viewedDay, 1)));
+    $('today').addEventListener('click', () => goTo(dateKey(new Date())));
+    $('hours').addEventListener('click', event => {
+      const row = event.target.closest('[data-hour]');
+      if (!row) return;
+      refreshClock();
+      selected = Number(row.dataset.hour);
+      render();
+      if (matchMedia('(max-width: 790px)').matches) $('detail').scrollIntoView({ block: 'nearest' });
+    });
+    $('minus').addEventListener('click', () => updateEntry((entry, limit) => {
+      const puffs = Math.max(0, (entry.puffs ?? 0) - 1);
+      const result = entry.puffs > limit && puffs <= limit ? null : entry.result;
+      return { puffs, result };
+    }));
+    $('plus').addEventListener('click', () => updateEntry((entry, limit) => {
+      const puffs = (entry.puffs ?? 0) + 1;
+      return { puffs, result: puffs > limit ? 'over' : entry.result };
+    }));
+    $('mark-ok').addEventListener('click', () => updateEntry((entry, limit) => {
+      if (entry.puffs > limit) return entry;
+      return { puffs: entry.puffs, result: 'ok' };
+    }, 'Час отмечен успешно.'));
+    $('mark-over').addEventListener('click', () => updateEntry((entry, limit) => ({
+      puffs: entry.puffs > limit ? entry.puffs : null,
+      result: 'over'
+    }), 'Отмечено превышение лимита.'));
+    $('clear').addEventListener('click', () => {
+      updateEntry((entry, limit) => ({ puffs: entry.puffs > limit ? null : entry.puffs, result: null }), 'Отметка снята.');
+      $('mark-ok').focus();
+    });
+    window.addEventListener('storage', event => {
+      if (event.key !== STORAGE_KEY && event.key !== null) return;
+      state = readState(today);
+      if (viewedDay < state.start) viewedDay = today;
+      render();
+    });
+    document.addEventListener('visibilitychange', refreshClock);
+    window.addEventListener('focus', refreshClock);
+    setInterval(refreshClock, 15000);
+    render();
+  </script>
+</body>
+</html>
