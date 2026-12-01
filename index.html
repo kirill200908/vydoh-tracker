@@ -66,6 +66,9 @@
     .dial-copy strong { font-size: 2.45rem; line-height: 1; letter-spacing: -.065em; font-variant-numeric: tabular-nums; }
     .dial-copy strong span { color: #d6c9eb; font-size: 1.45rem; font-weight: 550; }
     .dial-copy > span { color: #e4dcf0; font-size: .875rem; }
+    .carryover { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; margin-top: 16px; padding: 10px 14px; border-radius: 12px; background: var(--purple-light); color: var(--ink); font-size: .925rem; }
+    .carryover button { min-height: 34px; padding: 3px 8px; border: 0; border-radius: 7px; color: var(--purple); background: var(--white); font-weight: 680; }
+    .carryover button:hover { text-decoration: underline; }
     .dashboard { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(290px, 1fr); gap: 22px; align-items: start; margin-top: 24px; }
     .card { min-width: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--white); }
     .schedule { padding: 25px; }
@@ -128,6 +131,9 @@
     .message { margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: var(--red-light); color: var(--red); }
     [hidden] { display: none !important; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    @media (min-width: 791px) and (min-height: 640px) {
+      aside { position: sticky; top: 24px; }
+    }
     @media (max-width: 790px) {
       .wrap { width: min(650px, calc(100% - 32px)); }
       .dashboard { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -189,6 +195,10 @@
         </div>
       </div>
     </section>
+    <p class="carryover" id="carryover" hidden>
+      <span>Вчерашние отметки можно дополнить до 08:00.</span>
+      <button type="button" id="open-yesterday">Открыть вчера</button>
+    </p>
     <div class="dashboard">
       <section class="card schedule" aria-labelledby="schedule-title">
         <header class="card-head">
@@ -205,7 +215,7 @@
       <aside>
         <section class="card detail" id="detail" aria-labelledby="detail-title">
           <p class="detail-kicker" id="detail-kicker">Выбранный час</p>
-          <h2 id="detail-title">08:00–09:00</h2>
+          <h2 id="detail-title" tabindex="-1">08:00–09:00</h2>
           <p class="subtitle detail-status" id="detail-status"></p>
           <div class="counter">
             <button type="button" class="step-button" id="minus" aria-label="Убрать одну записанную затяжку">−</button>
@@ -263,14 +273,27 @@
       return `${String(start).padStart(2, '0')}:00–${String(end).padStart(2, '0')}:00`;
     }
 
-    function isSuccessful(entries) {
-      return Array.isArray(entries) && Array.from({ length: HOUR_COUNT }, (_, index) => entries[index]?.result)
-        .every(result => result === 'ok');
+    function resultFor(entry, limit) {
+      if ((entry?.puffs ?? 0) > limit) return 'over';
+      const mark = entry?.result;
+      return mark === 'ok' || mark === 'over' ? mark : null;
+    }
+
+    function isSuccessful(entries, stage) {
+      if (!Array.isArray(entries)) return false;
+      for (let index = 0; index < HOUR_COUNT; index++) {
+        if (resultFor(entries[index], limitFor(stage, index)) !== 'ok') return false;
+      }
+      return true;
     }
 
     function stageFor(days, date) {
-      const completed = Object.entries(days).filter(([day, entries]) => day < date && isSuccessful(entries)).length;
-      return Math.min(completed, MAX_STAGE);
+      let completed = 0;
+      for (const day of Object.keys(days).sort()) {
+        if (day >= date || completed === MAX_STAGE) break;
+        if (isSuccessful(days[day], completed)) completed++;
+      }
+      return completed;
     }
 
     function limitFor(stage, index) {
@@ -286,23 +309,59 @@
       return 'затяжек';
     }
 
-    function readState(today) {
+    function readStoredState() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved.start) && saved.days && typeof saved.days === 'object') return saved;
+        if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved.start) && saved.days && typeof saved.days === 'object' && !Array.isArray(saved.days)) return saved;
+        return null;
       } catch {
         $('storage-message').hidden = false;
       }
-      return { start: today, days: {} };
     }
 
     function writeState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        pendingEntries.clear();
         $('storage-message').hidden = true;
       } catch {
         $('storage-message').hidden = false;
       }
+    }
+
+    function recordEntry(day, index, entry) {
+      const entries = Array.isArray(state.days[day]) ? state.days[day] : [];
+      entries[index] = entry;
+      state.days[day] = entries;
+    }
+
+    function syncStoredState(resetIfMissing = false) {
+      const saved = readStoredState();
+      if (saved) state = saved;
+      else if (saved === null && resetIfMissing) state = { start: today, days: {} };
+      if (state.start > today) state.start = today;
+      for (const { day, index, entry } of pendingEntries.values()) {
+        if (day < state.start) state.start = day;
+        recordEntry(day, index, entry);
+      }
+      if (viewedDay < state.start) {
+        viewedDay = today;
+        selected = currentSlot(now);
+      }
+      return Boolean(saved);
+    }
+
+    function withStorageLock(operation) {
+      const locks = globalThis.navigator?.locks;
+      if (!locks) return operation();
+      let started = false;
+      return locks.request(STORAGE_KEY, () => {
+        started = true;
+        return operation();
+      }).catch(error => {
+        if (started) throw error;
+        return operation();
+      });
     }
 
     function currentSlot(now) {
@@ -311,17 +370,17 @@
 
     let now = new Date();
     let today = dateKey(now);
-    let state = readState(today);
+    let state = readStoredState() ?? { start: today, days: {} };
     let viewedDay = today;
     let selected = currentSlot(now);
-    writeState();
+    const pendingEntries = new Map();
 
-    function getEntry(index) {
-      return state.days[viewedDay]?.[index];
+    function canEditYesterday(day) {
+      return now.getHours() < START_HOUR && day === moveDay(today, -1) && day >= state.start;
     }
 
-    function canEdit(index) {
-      return viewedDay === today && now.getHours() >= START_HOUR + index;
+    function canEdit(index, day = viewedDay) {
+      return (day === today && now.getHours() >= START_HOUR + index) || canEditYesterday(day);
     }
 
     function isCurrent(index) {
@@ -331,8 +390,10 @@
     function render() {
       const focusedHour = document.activeElement?.dataset.hour;
       const stage = stageFor(state.days, viewedDay);
-      const entries = Array.from({ length: HOUR_COUNT }, (_, index) => getEntry(index));
-      const successful = entries.filter(entry => entry?.result === 'ok').length;
+      const entries = Array.from({ length: HOUR_COUNT }, (_, index) => state.days[viewedDay]?.[index]);
+      const limits = entries.map((_, index) => limitFor(stage, index));
+      const results = entries.map((entry, index) => resultFor(entry, limits[index]));
+      const successful = results.filter(result => result === 'ok').length;
       const total = HOUR_COUNT * INITIAL_LIMIT - stage * PAIR_SIZE;
       const historical = viewedDay < today;
       const upcoming = viewedDay > today;
@@ -350,10 +411,13 @@
       $('next-day').disabled = viewedDay >= moveDay(today, 1);
       $('today').textContent = viewedDay === today ? 'Сегодня' : shortDate.format(parseDate(viewedDay));
       $('today').setAttribute('aria-current', viewedDay === today ? 'date' : 'false');
+      const yesterday = moveDay(today, -1);
+      $('carryover').hidden = viewedDay !== today || !canEditYesterday(yesterday)
+        || isSuccessful(state.days[yesterday], stageFor(state.days, yesterday));
 
-      $('hours').innerHTML = entries.map((entry, index) => {
-        const limit = limitFor(stage, index);
-        let tone = entry?.result === 'ok' || entry?.result === 'over' ? entry.result : '';
+      $('hours').innerHTML = results.map((result, index) => {
+        const limit = limits[index];
+        let tone = result ?? '';
         let status = statusNames[tone] ?? 'Без отметки';
         if (!tone && isCurrent(index)) { tone = 'now'; status = 'Сейчас'; }
         if (!tone && (upcoming || (!historical && !canEdit(index)))) { tone = 'later'; status = 'Позже'; }
@@ -365,23 +429,26 @@
       if (focusedHour !== undefined) $('hours').querySelector(`[data-hour="${focusedHour}"]`)?.focus({ preventScroll: true });
 
       const chosen = entries[selected];
-      const limit = limitFor(stage, selected);
+      const limit = limits[selected];
+      const result = results[selected];
       const editable = canEdit(selected);
       const count = chosen?.puffs ?? 0;
       $('detail-kicker').textContent = isCurrent(selected) ? 'Текущий час' : 'Выбранный час';
       $('detail-title').textContent = hourLabel(selected);
-      if (chosen?.result === 'ok') $('detail-status').textContent = 'Отмечен как успешный.';
-      else if (chosen?.result === 'over') $('detail-status').textContent = 'Отмечено превышение лимита.';
-      else if (historical) $('detail-status').textContent = 'Час остался без отметки.';
+      if (count > limit) $('detail-status').textContent = 'Записано больше затяжек, чем позволяет лимит.';
+      else if (result === 'ok') $('detail-status').textContent = 'Отмечен как успешный.';
+      else if (result === 'over') $('detail-status').textContent = 'Превышение отмечено вручную.';
+      else if (historical && !editable) $('detail-status').textContent = 'Час остался без отметки.';
+      else if (historical) $('detail-status').textContent = 'Вчерашний час можно отметить до 08:00.';
       else if (!editable) $('detail-status').textContent = 'Отметка доступна с начала интервала.';
       else $('detail-status').textContent = 'Можно записать затяжки или сразу отметить итог.';
-      $('puffs').textContent = `${chosen?.result === 'over' && chosen.puffs === null ? '—' : count} / ${limit}`;
+      $('puffs').textContent = `${result === 'over' && chosen?.puffs == null ? '—' : count} / ${limit}`;
       $('puffs').classList.toggle('over', count > limit);
       $('minus').disabled = !editable || count === 0;
       $('plus').disabled = !editable || count >= 999;
       $('mark-ok').disabled = !editable || count > limit;
       $('mark-over').disabled = !editable;
-      $('mark-ok').setAttribute('aria-pressed', chosen?.result === 'ok');
+      $('mark-ok').setAttribute('aria-pressed', result === 'ok');
       $('mark-over').setAttribute('aria-pressed', chosen?.result === 'over');
       $('clear').hidden = !editable || !chosen?.result;
 
@@ -392,8 +459,8 @@
       } else {
         $('plan-title').textContent = 'Следующее снижение';
         if (successful === HOUR_COUNT) $('plan-note').textContent = 'Все 16 часов в лимите. На следующий день лимит в этих интервалах снизится на одну затяжку.';
-        else if (historical) $('plan-note').textContent = 'День закрыт. Эта пара осталась на следующую попытку.';
-        else if (entries.some(entry => entry?.result === 'over')) $('plan-note').textContent = 'Есть превышение. Если отметки верны, завтра лимиты останутся такими же.';
+        else if (historical && !canEditYesterday(viewedDay)) $('plan-note').textContent = 'День закрыт. Эта пара осталась на следующую попытку.';
+        else if (results.includes('over')) $('plan-note').textContent = 'Есть превышение. Если отметки верны, на следующий день лимиты останутся такими же.';
         else $('plan-note').textContent = 'Если все 16 часов пройдут успешно, на следующий день здесь будет на одну затяжку меньше.';
         const first = (stage % PAIRS_PER_ROUND) * PAIR_SIZE;
         $('next-pair').innerHTML = [first, first + 1].map(index => `<li>${hourLabel(index)} <span>${limitFor(stage, index)} → ${limitFor(stage + 1, index)}</span></li>`).join('');
@@ -410,10 +477,7 @@
           selected = currentSlot(now);
         }
         today = currentDay;
-        if (state.start > today) {
-          state.start = today;
-          writeState();
-        }
+        if (state.start > today) state.start = today;
         render();
       } else if (previousHour !== now.getHours()) {
         if (viewedDay === today && selected === Math.max(0, previousHour - START_HOUR)) selected = currentSlot(now);
@@ -424,68 +488,90 @@
     function updateEntry(change, message) {
       const actionDay = viewedDay;
       const index = selected;
-      refreshClock();
-      if (actionDay !== viewedDay || !canEdit(index)) return;
-      const limit = limitFor(stageFor(state.days, viewedDay), index);
-      const previous = getEntry(index) ?? { puffs: null, result: null };
-      const entries = state.days[viewedDay] ?? [];
-      entries[index] = change(previous, limit);
-      state.days[viewedDay] = entries;
-      writeState();
-      render();
-      if (message) $('announcement').textContent = message;
+      return withStorageLock(() => {
+        refreshClock();
+        syncStoredState();
+        if (!canEdit(index, actionDay)) return;
+        const limit = limitFor(stageFor(state.days, actionDay), index);
+        const previous = state.days[actionDay]?.[index] ?? { puffs: null, result: null };
+        const entry = change(previous, limit);
+        if (entry !== previous) {
+          recordEntry(actionDay, index, entry);
+          pendingEntries.set(`${actionDay}/${index}`, { day: actionDay, index, entry });
+          writeState();
+          if (message) $('announcement').textContent = message;
+        }
+        const clearFocused = document.activeElement === $('clear');
+        render();
+        if (clearFocused && $('clear').hidden) ($('mark-ok').disabled ? $('minus') : $('mark-ok')).focus();
+      });
     }
 
     function goTo(day) {
       refreshClock();
       if (day < state.start || day > moveDay(today, 1)) return;
       viewedDay = day;
-      selected = day === today ? currentSlot(now) : 0;
+      selected = day === today ? currentSlot(now) : canEditYesterday(day) ? HOUR_COUNT - 1 : 0;
       render();
     }
 
     $('prev-day').addEventListener('click', () => goTo(moveDay(viewedDay, -1)));
     $('next-day').addEventListener('click', () => goTo(moveDay(viewedDay, 1)));
     $('today').addEventListener('click', () => goTo(dateKey(new Date())));
+    $('open-yesterday').addEventListener('click', () => {
+      refreshClock();
+      const yesterday = moveDay(today, -1);
+      if (!canEditYesterday(yesterday)) return;
+      goTo(yesterday);
+      $('detail-title').focus();
+    });
     $('hours').addEventListener('click', event => {
       const row = event.target.closest('[data-hour]');
       if (!row) return;
       refreshClock();
       selected = Number(row.dataset.hour);
       render();
-      if (matchMedia('(max-width: 790px)').matches) $('detail').scrollIntoView({ block: 'nearest' });
+      if (event.detail === 0) $('detail-title').focus();
+      else if (matchMedia('(max-width: 790px)').matches) $('detail').scrollIntoView({ block: 'nearest' });
     });
     $('minus').addEventListener('click', () => updateEntry((entry, limit) => {
-      const puffs = Math.max(0, (entry.puffs ?? 0) - 1);
-      const result = entry.puffs > limit && puffs <= limit ? null : entry.result;
-      return { puffs, result };
+      if (!(entry.puffs > 0)) return entry;
+      const puffs = entry.puffs - 1;
+      // Older versions saved automatic excesses in the same field as manual marks.
+      if (entry.result === 'over' && !entry.manualOver && puffs <= limit) return { puffs, result: null };
+      return { ...entry, puffs };
     }));
     $('plus').addEventListener('click', () => updateEntry((entry, limit) => {
-      const puffs = (entry.puffs ?? 0) + 1;
-      return { puffs, result: puffs > limit ? 'over' : entry.result };
+      const count = entry.puffs ?? 0;
+      if (count >= 999) return entry;
+      const puffs = count + 1;
+      if (entry.result === 'over' && count <= limit) return { ...entry, puffs, manualOver: true };
+      return { ...entry, puffs };
     }));
     $('mark-ok').addEventListener('click', () => updateEntry((entry, limit) => {
       if (entry.puffs > limit) return entry;
       return { puffs: entry.puffs, result: 'ok' };
     }, 'Час отмечен успешно.'));
-    $('mark-over').addEventListener('click', () => updateEntry((entry, limit) => ({
-      puffs: entry.puffs > limit ? entry.puffs : null,
-      result: 'over'
+    $('mark-over').addEventListener('click', () => updateEntry(entry => ({
+      puffs: entry.puffs,
+      result: 'over',
+      manualOver: true
     }), 'Отмечено превышение лимита.'));
-    $('clear').addEventListener('click', () => {
-      updateEntry((entry, limit) => ({ puffs: entry.puffs > limit ? null : entry.puffs, result: null }), 'Отметка снята.');
-      $('mark-ok').focus();
-    });
+    $('clear').addEventListener('click', () => updateEntry(entry => ({ puffs: entry.puffs, result: null }), 'Отметка снята.'));
     window.addEventListener('storage', event => {
       if (event.key !== STORAGE_KEY && event.key !== null) return;
-      state = readState(today);
-      if (viewedDay < state.start) viewedDay = today;
+      refreshClock();
+      syncStoredState(true);
       render();
     });
     document.addEventListener('visibilitychange', refreshClock);
     window.addEventListener('focus', refreshClock);
     setInterval(refreshClock, 15000);
     render();
+    withStorageLock(() => {
+      if (!syncStoredState()) writeState();
+      render();
+    });
   </script>
 </body>
 </html>
